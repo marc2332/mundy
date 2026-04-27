@@ -18,6 +18,7 @@
 //! * [`ReducedMotion`]—The user's reduced motion preference.
 //! * [`ReducedTransparency`]—The user's reduced transparency preference.
 //! * [`DoubleClickInterval`]—The maximum amount of time allowed between the first and second click.
+//! * [`ScrollbarStyle`]—Whether scrollbars overlay content or remain visible.
 //!
 //! Note that each preference has a corresponding [feature flag](`feature_flags`).
 //! By turning off [default features](https://doc.rust-lang.org/cargo/reference/features.html#the-default-feature)
@@ -156,6 +157,7 @@ pub mod platform {
 /// * `reduced-transparency`—Enable support for [`ReducedTransparency`] (*default*).
 /// * `accent-color`—Enable support for [`AccentColor`] (*default*).
 /// * `double-click-interval`—Enable support for [`DoubleClickInterval`] (*default*).
+/// * `scrollbar-style`—Enable support for [`ScrollbarStyle`] (*default*).
 /// * (Linux) `async-io`—Use `zbus` with `async-io` (*default*).
 /// * (Linux) `tokio`—Use `zbus` with `tokio` instead of `async-io`.
 ///
@@ -198,6 +200,9 @@ pub struct Preferences {
     /// event for it to count as double click.
     #[cfg(feature = "double-click-interval")]
     pub double_click_interval: DoubleClickInterval,
+    /// Whether scrollbars overlay content or remain visible at all times.
+    #[cfg(feature = "scrollbar-style")]
+    pub scrollbar_style: ScrollbarStyle,
 }
 
 impl Preferences {
@@ -280,6 +285,7 @@ impls! {
         "reduced-motion" reduced_motion,
         "accent-color" accent_color,
         "double-click-interval" double_click_interval,
+        "scrollbar-style" scrollbar_style,
     };
 
     #[cfg(windows)]
@@ -536,6 +542,53 @@ impl ReducedTransparency {
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 #[cfg(feature = "accent-color")]
 pub struct AccentColor(pub Option<Srgba>);
+
+/// Whether scrollbars overlay content (auto-hiding) or remain visible at all times.
+///
+/// <details>
+/// <summary style="cursor: pointer">
+///
+/// #### Platform-specific Sources
+///
+/// </summary>
+///
+/// * Linux (GNOME-only): `org.gnome.desktop.interface overlay-scrolling` from the [XDG Settings portal][xdg].
+/// * Windows: Unsupported
+/// * macOS: Unsupported
+/// * Web: Unsupported
+/// * Android: Unsupported
+///
+/// </details>
+///
+/// [xdg]: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.Settings.html
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[cfg(feature = "scrollbar-style")]
+pub enum ScrollbarStyle {
+    /// Indicates that the user has not expressed an active preference,
+    /// that the current platform doesn't support a scrollbar style preference
+    /// or that an error occurred while trying to retrieve the preference.
+    #[default]
+    NoPreference,
+    /// Scrollbars overlay content and fade out when not in use.
+    AutoHide,
+    /// Scrollbars are always visible alongside content.
+    AlwaysVisible,
+}
+
+#[cfg(feature = "scrollbar-style")]
+impl ScrollbarStyle {
+    pub fn is_no_preference(self) -> bool {
+        matches!(self, ScrollbarStyle::NoPreference)
+    }
+
+    pub fn is_auto_hide(self) -> bool {
+        matches!(self, ScrollbarStyle::AutoHide)
+    }
+
+    pub fn is_always_visible(self) -> bool {
+        matches!(self, ScrollbarStyle::AlwaysVisible)
+    }
+}
 
 /// The maximum amount of time that may occur between the first and second click
 /// event for it to count as double click.

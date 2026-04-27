@@ -6,6 +6,8 @@ use crate::Contrast;
 use crate::DoubleClickInterval;
 #[cfg(feature = "reduced-motion")]
 use crate::ReducedMotion;
+#[cfg(feature = "scrollbar-style")]
+use crate::ScrollbarStyle;
 #[cfg(feature = "accent-color")]
 use crate::{AccentColor, Srgba};
 
@@ -46,7 +48,11 @@ fn log_message_error(err: &zbus::Error) {
 fn log_message_error(_err: &zbus::Error) {}
 
 const APPEARANCE: &str = "org.freedesktop.appearance";
-#[cfg(feature = "reduced-motion")]
+#[cfg(any(
+    feature = "reduced-motion",
+    feature = "scrollbar-style",
+    feature = "accent-color"
+))]
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 #[cfg(feature = "double-click-interval")]
 const GNOME_PERIPHERALS_MOUSE: &str = "org.gnome.desktop.peripherals.mouse";
@@ -58,10 +64,14 @@ const COLOR_SCHEME: &str = "color-scheme";
 const CONTRAST: &str = "contrast";
 #[cfg(feature = "accent-color")]
 const ACCENT_COLOR: &str = "accent-color";
+#[cfg(feature = "accent-color")]
+const GTK_THEME: &str = "gtk-theme";
 #[cfg(feature = "reduced-motion")]
 const ENABLE_ANIMATIONS: &str = "enable-animations";
 #[cfg(feature = "reduced-motion")]
 const REDUCED_MOTION: &str = "reduced-motion";
+#[cfg(feature = "scrollbar-style")]
+const OVERLAY_SCROLLING: &str = "overlay-scrolling";
 
 pub(crate) type PreferencesStream = stream::Boxed<AvailablePreferences>;
 
@@ -174,11 +184,22 @@ async fn apply_message(
         }
         #[cfg(feature = "accent-color")]
         (APPEARANCE, ACCENT_COLOR) if interest.is(Interest::AccentColor) => {
+            _state.has_accent_color_setting = true;
             preferences.accent_color = parse_accent_color(value);
+        }
+        #[cfg(feature = "accent-color")]
+        (GNOME_INTERFACE, GTK_THEME)
+            if interest.is(Interest::AccentColor) && !_state.has_accent_color_setting =>
+        {
+            preferences.accent_color = parse_yaru_theme(value);
         }
         #[cfg(feature = "double-click-interval")]
         (GNOME_PERIPHERALS_MOUSE, DOUBLE_CLICK) if interest.is(Interest::DoubleClickInterval) => {
             preferences.double_click_interval = parse_double_click(value);
+        }
+        #[cfg(feature = "scrollbar-style")]
+        (GNOME_INTERFACE, OVERLAY_SCROLLING) if interest.is(Interest::ScrollbarStyle) => {
+            preferences.scrollbar_style = parse_overlay_scrolling(value);
         }
         _ => {}
     }
@@ -221,10 +242,19 @@ async fn initial_preferences(
     }
     #[cfg(feature = "accent-color")]
     if interest.is(Interest::AccentColor) {
-        preferences.accent_color = read_setting(proxy, APPEARANCE, ACCENT_COLOR)
-            .await
-            .map(parse_accent_color)
-            .unwrap_or_default();
+        let accent_color_value = read_setting(proxy, APPEARANCE, ACCENT_COLOR).await;
+        if let Some(accent_color_value) = accent_color_value {
+            _state.has_accent_color_setting = true;
+            preferences.accent_color = parse_accent_color(accent_color_value);
+        } else {
+            // Fallback for GNOME 46 (no portal accent-color): map Ubuntu's Yaru
+            // theme name (e.g. `Yaru-purple-dark`) to a colour from libadwaita's
+            // standalone accent palette.
+            preferences.accent_color = read_setting(proxy, GNOME_INTERFACE, GTK_THEME)
+                .await
+                .map(parse_yaru_theme)
+                .unwrap_or_default();
+        }
     }
     #[cfg(feature = "double-click-interval")]
     if interest.is(Interest::DoubleClickInterval) {
@@ -233,6 +263,13 @@ async fn initial_preferences(
                 .await
                 .map(parse_double_click)
                 .unwrap_or_default();
+    }
+    #[cfg(feature = "scrollbar-style")]
+    if interest.is(Interest::ScrollbarStyle) {
+        preferences.scrollbar_style = read_setting(proxy, GNOME_INTERFACE, OVERLAY_SCROLLING)
+            .await
+            .map(parse_overlay_scrolling)
+            .unwrap_or_default();
     }
     Ok((_state, preferences))
 }
@@ -327,6 +364,31 @@ fn parse_accent_color(value: Value) -> AccentColor {
     }
 }
 
+// Maps Ubuntu's Yaru theme name (e.g. `Yaru-purple-dark`) to a colour from
+// libadwaita 1.6's standalone accent palette.
+#[cfg(feature = "accent-color")]
+fn parse_yaru_theme(value: Value) -> AccentColor {
+    let Ok(theme) = String::try_from(value) else {
+        return AccentColor::default();
+    };
+    let stem = theme.trim_end_matches("-dark");
+    let Some(suffix) = stem.strip_prefix("Yaru") else {
+        return AccentColor::default();
+    };
+    let rgb = match suffix.trim_start_matches('-') {
+        "" => [237, 91, 0],
+        "blue" => [53, 132, 228],
+        "purple" => [145, 65, 172],
+        "magenta" => [213, 97, 153],
+        "red" => [230, 45, 66],
+        "sage" | "olive" => [58, 148, 74],
+        "viridian" | "prussiangreen" => [33, 144, 164],
+        "bark" | "wartybrown" => [111, 131, 150],
+        _ => return AccentColor::default(),
+    };
+    AccentColor(Some(Srgba::from_u8_array([rgb[0], rgb[1], rgb[2], 255])))
+}
+
 #[cfg(feature = "reduced-motion")]
 fn parse_reduced_motion(value: Value) -> ReducedMotion {
     match u32::try_from(value) {
@@ -346,6 +408,15 @@ fn parse_enable_animation(value: Value) -> ReducedMotion {
     }
 }
 
+#[cfg(feature = "scrollbar-style")]
+fn parse_overlay_scrolling(value: Value) -> ScrollbarStyle {
+    match bool::try_from(value) {
+        Ok(true) => ScrollbarStyle::AutoHide,
+        Ok(false) => ScrollbarStyle::AlwaysVisible,
+        Err(_) => ScrollbarStyle::NoPreference,
+    }
+}
+
 // Stored as integer (milliseconds):
 // https://gitlab.gnome.org/GNOME/gsettings-desktop-schemas/-/blob/6ad9aaea4dc2929770f2fdf9112280aa5081b6de/schemas/org.gnome.desktop.peripherals.gschema.xml.in#L139
 #[cfg(feature = "double-click-interval")]
@@ -362,4 +433,6 @@ fn parse_double_click(value: Value) -> DoubleClickInterval {
 struct State {
     #[cfg(feature = "reduced-motion")]
     has_reduced_motion_setting: bool,
+    #[cfg(feature = "accent-color")]
+    has_accent_color_setting: bool,
 }

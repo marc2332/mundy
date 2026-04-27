@@ -90,7 +90,8 @@ double-click-interval = [
     "objc2-app-kit/NSEvent",
     "windows/Win32_UI_Input_KeyboardAndMouse",
 ]
-_all-preferences = ["color-scheme", "contrast", "reduced-motion", "reduced-transparency", "accent-color", "double-click-interval"]
+scrollbar-style = ["_gnome_only"]
+_all-preferences = ["color-scheme", "contrast", "reduced-motion", "reduced-transparency", "accent-color", "double-click-interval", "scrollbar-style"]
 _macos-accessibility = [
     "_macos-observable",
     "objc2-app-kit/NSWorkspace",

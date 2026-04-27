@@ -1,4 +1,7 @@
 # Changelog
+## Unreleased
+* Added support for the new `scrollbar-style` preference (Linux/GNOME-only via `org.gnome.desktop.interface overlay-scrolling`).
+
 ## 0.2.2
 * Added support for the new `reduced-motion` preference from the [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html).
 

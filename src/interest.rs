@@ -64,6 +64,11 @@ impl_interest! {
         /// Retrieve the [`DoubleClickInterval`](`crate::DoubleClickInterval`) preference
         /// and store it in [`Preferences::double_click_interval`](`crate::Preferences::double_click_interval`).
         pub const DoubleClickInterval: Interest = Interest(1 << 5);
+
+        #[cfg(feature = "scrollbar-style")]
+        /// Retrieve the [`ScrollbarStyle`](`crate::ScrollbarStyle`) preference
+        /// and store it in [`Preferences::scrollbar_style`](`crate::Preferences::scrollbar_style`).
+        pub const ScrollbarStyle: Interest = Interest(1 << 6);
     }
 }
 
@@ -102,6 +107,10 @@ impl Interest {
         #[cfg(feature = "double-click-interval")]
         {
             value |= Interest::DoubleClickInterval.0;
+        }
+        #[cfg(feature = "scrollbar-style")]
+        {
+            value |= Interest::ScrollbarStyle.0;
         }
         Interest(value)
     };
